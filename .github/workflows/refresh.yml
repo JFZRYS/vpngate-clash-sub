@@ -1,0 +1,36 @@
+name: Refresh VPN Gate subscription
+
+on:
+  schedule:
+    - cron: "0 */3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install requests pyyaml
+      - name: Fetch VPN Gate list and rebuild subscription
+        run: |
+          curl -fsSL -A "Mozilla/5.0" https://cdn.jsdelivr.net/gh/GeorgeXie2333/vpngate-list-mirror@latest/data/vpngate.csv -o /tmp/vpngate.csv \
+            || curl -fsSL -A "Mozilla/5.0" https://www.vpngate.net/api/iphone/ -o /tmp/vpngate.csv
+          python3 scripts/build_clash.py --country JP,KR --csv /tmp/vpngate.csv --out vpngate-jp-kr.yaml
+      - name: Commit if changed
+        run: |
+          if git diff --quiet vpngate-jp-kr.yaml; then
+            echo "No change, skipping commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add vpngate-jp-kr.yaml
+          git commit -m "chore: refresh VPN Gate JP/KR pool $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          git push
